@@ -42,7 +42,7 @@
   .tag.libero{background:#e3f1e8;color:var(--verde)}
   .tag.occ{background:#f8e5e1;color:var(--rosso)}
   .tag.data{background:#e6ecf4;color:var(--blu);font-weight:600}
-  .azioni{display:flex;gap:14px;margin-top:10px;font-size:14px}
+  .azioni{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:14px}
   .azioni a{color:var(--blu);font-weight:600;text-decoration:none}
   #mappa{height:calc(100vh - 230px);min-height:360px;border-radius:12px;border:1px solid var(--linea)}
   .vuoto{text-align:center;color:var(--grigio);padding:40px 10px}
@@ -140,6 +140,7 @@ function scheda(x){
     <div class="meta"><span class="tag data">${fmtData(x._d)}</span><span class="tag">${esc(nomeCat(x.categoria))}</span>${disp}
       <span class="tag">${esc(x.tribunale || "Tribunale n.d.")}${proc ? " · " + esc(proc) : ""}</span></div>
     <div class="azioni"><a href="${esc(x.url)}" target="_blank" rel="noopener">Apri sul PVP ↗</a>
+      ${x.perizia ? `<a href="${esc(x.perizia)}" target="_blank" rel="noopener">Perizia PDF ↗</a>` : ""}
       <a href="${esc(maps)}" target="_blank" rel="noopener">Mappa ↗</a></div>
   </div>`;
 }

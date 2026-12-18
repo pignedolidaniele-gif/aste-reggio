@@ -16,6 +16,8 @@ from pathlib import Path
 
 PVP = "https://pvp.giustizia.it"
 API = f"{PVP}/ric-496b258c-986a1b71/ric-ms/ricerca/vendite"
+DETTAGLIO = f"{PVP}/ve-3f723b85-986a1b71/ve-ms/vendite/{{}}/restricted"
+FILES = "https://resource-pvp.giustizia.it"
 PAGE_SIZE = 2000
 MAX_PAGES = 40
 OUT = Path(__file__).resolve().parent / "aste.json"
@@ -94,6 +96,34 @@ def lotto(l):
     }
 
 
+def perizia(lid):
+    """Link al PDF della perizia tra gli allegati dell'annuncio (None se non c'è)."""
+    req = urllib.request.Request(DETTAGLIO.format(lid), headers={
+        "Accept": "application/json", "User-Agent": "Mozilla/5.0 (aste-reggio-emilia; uso personale)",
+        "Referer": f"{PVP}/pvp/it/detail_annuncio.page?idAnnuncio={lid}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            allegati = ((json.load(r) or {}).get("body") or {}).get("allegati") or []
+    except Exception as e:
+        print(f"dettaglio {lid} non letto: {e}", file=sys.stderr)
+        return None
+
+    def rank(a):
+        cod, link = a.get("codiceTipoAllegato"), a.get("linkAllegato") or ""
+        nome = urllib.parse.unquote(link.rsplit("/", 1)[-1])
+        if cod == "PERIZ":
+            return 1 if re.search(r"integrativ", nome, re.I) else 0
+        if cod == "STIMA":
+            return 3
+        return 2 if re.search(r"perizi|relazione|\bctu\b|stima", nome, re.I) else None
+    buoni = sorted((rank(a), i, a["linkAllegato"]) for i, a in enumerate(allegati)
+                   if a.get("linkAllegato") and rank(a) is not None)
+    if not buoni:
+        return None
+    link = buoni[0][2]
+    return link if link.startswith("http") else FILES + link
+
+
 def geocodifica(lotti):
     """Coordinate mancanti: indirizzo cercato su OpenStreetMap (Nominatim, max 1 richiesta/s),
     con memoria in geocache.json; se l'indirizzo non si trova si usa il centro del comune."""
@@ -150,6 +180,9 @@ def main():
         visti[x["id"]] = x
     lotti = sorted(visti.values(), key=lambda x: x["dataVendita"] or "9999")
     geocodifica(lotti)
+    for x in lotti:
+        x["perizia"] = perizia(x["id"])
+        time.sleep(1)
     OUT.write_text(json.dumps({
         "aggiornato": datetime.now(timezone.utc).isoformat(timespec="minutes"),
         "letti": letti, "pagine": pagine, "lotti": lotti,
