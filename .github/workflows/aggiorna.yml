@@ -22,6 +22,6 @@ jobs:
         run: |
           git config user.name "aggiornamento-aste"
           git config user.email "actions@users.noreply.github.com"
-          git add aste.json
+          git add aste.json geocache.json
           git diff --cached --quiet || git commit -m "Aggiornamento aste $(date -u +%F)"
           git push

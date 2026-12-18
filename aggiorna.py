@@ -9,6 +9,7 @@ import re
 import sys
 import time
 import unicodedata
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,7 @@ API = f"{PVP}/ric-496b258c-986a1b71/ric-ms/ricerca/vendite"
 PAGE_SIZE = 2000
 MAX_PAGES = 40
 OUT = Path(__file__).resolve().parent / "aste.json"
+GEOCACHE = Path(__file__).resolve().parent / "geocache.json"
 
 COMUNI_RE = """Albinea|Bagnolo in Piano|Baiso|Bibbiano|Boretto|Brescello|Cadelbosco di Sopra|
 Campagnola Emilia|Campegine|Canossa|Carpineti|Casalgrande|Casina|Castellarano|Castelnovo di Sotto|
@@ -92,6 +94,44 @@ def lotto(l):
     }
 
 
+def geocodifica(lotti):
+    """Coordinate mancanti: indirizzo cercato su OpenStreetMap (Nominatim, max 1 richiesta/s),
+    con memoria in geocache.json; se l'indirizzo non si trova si usa il centro del comune."""
+    try:
+        cache = json.loads(GEOCACHE.read_text(encoding="utf-8"))
+    except Exception:
+        cache = {}
+
+    def cerca(q):
+        if q in cache:
+            return cache[q]
+        url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
+            {"q": q, "format": "json", "limit": 1, "countrycodes": "it"})
+        req = urllib.request.Request(url, headers={"User-Agent": "aste-reggio (GitHub Pages, uso personale)"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                res = json.load(r)
+            cache[q] = [float(res[0]["lat"]), float(res[0]["lon"])] if res else None
+        except Exception as e:
+            print(f"geocodifica non riuscita per {q}: {e}", file=sys.stderr)
+            return None
+        time.sleep(1.1)
+        return cache[q]
+
+    for x in lotti:
+        if x["lat"] and x["lon"] or not x["comune"]:
+            continue
+        comune = f"{x['comune']}, Reggio Emilia, Italia"
+        pos = cerca(f"{x['via']}, {comune}") if x["via"] else None
+        if pos:
+            x["lat"], x["lon"] = pos
+        else:
+            pos = cerca(comune)
+            if pos:
+                x["lat"], x["lon"], x["approssimato"] = pos[0], pos[1], True
+    GEOCACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
+
+
 def main():
     tenuti, letti, pagine = [], 0, 0
     for page in range(MAX_PAGES):
@@ -109,6 +149,7 @@ def main():
     for x in tenuti:
         visti[x["id"]] = x
     lotti = sorted(visti.values(), key=lambda x: x["dataVendita"] or "9999")
+    geocodifica(lotti)
     OUT.write_text(json.dumps({
         "aggiornato": datetime.now(timezone.utc).isoformat(timespec="minutes"),
         "letti": letti, "pagine": pagine, "lotti": lotti,

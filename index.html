@@ -161,11 +161,14 @@ function disegnaMappa(r){
   if(strato) strato.remove();
   strato = L.layerGroup().addTo(mappa);
   let senza = 0;
+  const usati = {};
   r.forEach(x => {
     if(!(x.lat && x.lon)){ senza++; return; }
-    L.circleMarker([x.lat, x.lon],{radius:7,weight:2,color:"#fff",fillColor:"#1f3a5f",fillOpacity:.9})
+    const k = x.lat.toFixed(4) + "," + x.lon.toFixed(4), n = usati[k] = (usati[k] || 0) + 1;
+    const lat = x.lat + (n > 1 ? 0.0012 * Math.sin(n * 2.4) : 0), lon = x.lon + (n > 1 ? 0.0016 * Math.cos(n * 2.4) : 0);
+    L.circleMarker([lat, lon],{radius:7,weight:2,color:"#fff",fillColor:x.approssimato ? "#8a94a3" : "#1f3a5f",fillOpacity:.9})
       .bindPopup(`<b>${esc(titolo(x.comune))}</b><br>${esc((x.desc||"").slice(0,120))}…<br>
-        <b>${euro(x.prezzo)}</b> · ${fmtData(x._d)}<br><a href="${esc(x.url)}" target="_blank" rel="noopener">Apri sul PVP ↗</a>`)
+        <b>${euro(x.prezzo)}</b> · ${fmtData(x._d)}<br>${x.approssimato ? "<i>Posizione approssimata (centro del comune)</i><br>" : ""}<a href="${esc(x.url)}" target="_blank" rel="noopener">Apri sul PVP ↗</a>`)
       .addTo(strato);
   });
   if(senza) $("conta").textContent += ` (${senza} senza coordinate, visibili solo in lista)`;
