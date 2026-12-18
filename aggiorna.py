@@ -140,7 +140,6 @@ def main():
         content = body.get("content") or []
         letti += len(content)
         tenuti += [lotto(l) for l in content if l.get("id") and in_provincia(l.get("indirizzo") or {})]
-        grezzi = globals().setdefault("GREZZI", []); grezzi += [l for l in content if in_provincia(l.get("indirizzo") or {})]
         if body.get("last", True) or page + 1 >= (body.get("totalPages") or 0):
             break
         time.sleep(2)
@@ -155,7 +154,6 @@ def main():
         "aggiornato": datetime.now(timezone.utc).isoformat(timespec="minutes"),
         "letti": letti, "pagine": pagine, "lotti": lotti,
     }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    Path(OUT.parent / "debug-lotti.json").write_text(json.dumps(GREZZI, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Letti {letti} lotti in {pagine} pagine; in provincia di Reggio Emilia: {len(lotti)}")
 
 
