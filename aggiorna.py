@@ -121,6 +121,7 @@ def perizia(lid):
     if not buoni:
         return None
     link = buoni[0][2]
+    link = urllib.parse.quote(link, safe="/:?=&%")
     return link if link.startswith("http") else FILES + link
 
 
