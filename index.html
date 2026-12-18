@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aste Reggio Emilia</title>
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{--blu:#1f3a5f;--fondo:#f4f2ee;--carta:#fff;--testo:#1d1d1f;--grigio:#6b6b70;--linea:#e2ded6;--verde:#2e7d4f;--rosso:#b3402f;--oro:#c98a16}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--fondo);color:var(--testo);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{position:sticky;top:0;z-index:1000;background:var(--blu);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+  h1{margin:0;font-size:18px;font-weight:650;letter-spacing:.2px}
+  .agg{font-size:12px;opacity:.75;margin-top:2px}
+  .tabs{display:flex;gap:6px;margin-top:10px}
+  .tabs button{flex:1;border:0;border-radius:8px;padding:8px 0;font:inherit;font-size:14px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer}
+  .tabs button.on{background:#fff;color:var(--blu);font-weight:600}
+  .filtri{padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:900px;margin:0 auto}
+  .filtri input,.filtri select{width:100%;padding:9px 10px;border:1px solid var(--linea);border-radius:8px;background:#fff;font:inherit;font-size:14px;color:var(--testo)}
+  .filtri .largo{grid-column:1/-1}
+  .check{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--grigio)}
+  .check input{width:auto}
+  .conta{max-width:900px;margin:0 auto;padding:0 14px 6px;font-size:13px;color:var(--grigio)}
+  main{max-width:900px;margin:0 auto;padding:0 14px 30px}
+  .card{background:var(--carta);border:1px solid var(--linea);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .riga1{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .comune{font-weight:650;font-size:16px}
+  .via{font-size:13px;color:var(--grigio)}
+  .stella{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:#c9c4ba;padding:0 2px}
+  .stella.on{color:var(--oro)}
+  .desc{margin:8px 0;font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  .desc.aperta{-webkit-line-clamp:unset;display:block}
+  .prezzi{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0}
+  .prezzi div{font-size:12px;color:var(--grigio)}
+  .prezzi b{display:block;font-size:16px;color:var(--testo)}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .tag{font-size:12px;padding:3px 8px;border-radius:20px;background:#efece6;color:#4a4a4f}
+  .tag.libero{background:#e3f1e8;color:var(--verde)}
+  .tag.occ{background:#f8e5e1;color:var(--rosso)}
+  .tag.data{background:#e6ecf4;color:var(--blu);font-weight:600}
+  .azioni{display:flex;gap:14px;margin-top:10px;font-size:14px}
+  .azioni a{color:var(--blu);font-weight:600;text-decoration:none}
+  #mappa{height:calc(100vh - 230px);min-height:360px;border-radius:12px;border:1px solid var(--linea)}
+  .vuoto{text-align:center;color:var(--grigio);padding:40px 10px}
+  .nascosto{display:none}
+  .leaflet-popup-content{font:13px/1.35 system-ui,sans-serif}
+  @media (min-width:700px){.filtri{grid-template-columns:2fr 1fr 1fr 1fr}.filtri .largo{grid-column:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Aste immobiliari · Reggio Emilia</h1>
+  <div class="agg" id="agg">Caricamento…</div>
+  <div class="tabs">
+    <button data-vista="lista" class="on">Lista</button>
+    <button data-vista="mappa">Mappa</button>
+    <button data-vista="pref">Preferiti</button>
+  </div>
+</header>
+
+<div class="filtri">
+  <input id="cerca" class="largo" type="search" placeholder="Cerca (via, descrizione, tribunale…)" autocomplete="off">
+  <select id="comune"><option value="">Tutti i comuni</option></select>
+  <select id="categoria"></select>
+  <input id="prezzoMax" type="number" inputmode="numeric" placeholder="Prezzo max €" min="0" step="1000">
+  <select id="ordina">
+    <option value="data">Data asta più vicina</option>
+    <option value="prezzo">Prezzo crescente</option>
+    <option value="prezzoD">Prezzo decrescente</option>
+  </select>
+  <label class="check"><input type="checkbox" id="soloLiberi"> Solo liberi</label>
+</div>
+<div class="conta" id="conta"></div>
+
+<main>
+  <div id="lista"></div>
+  <div id="boxMappa" class="nascosto"><div id="mappa"></div></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const CAT = {IMMOBILE_RESIDENZIALE:"Residenziale",IMMOBILE_COMMERCIALE:"Commerciale",IMMOBILE_INDUSTRIALE:"Industriale",
+  IMMOBILE_AGRICOLO:"Agricolo",ALTRA_CATEGORIA:"Altro (terreni ecc.)"};
+const DISP = {LIBER:["Libero","libero"],OCCUP:["Occupato","occ"],OCCST:["Occupato senza titolo","occ"],INCOR:["In liberazione","occ"]};
+let dati = [], vista = "lista", mappa = null, strato = null;
+
+function leggi(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function scrivi(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+let pref = new Set(leggi("aste-pref", []));
+
+const euro = n => n == null ? "—" : n.toLocaleString("it-IT",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+function data(s){
+  if(!s) return null;
+  const d = new Date(String(s).length === 16 ? s + ":00" : s);
+  return isNaN(d) ? null : d;
+}
+const fmtData = d => d ? d.toLocaleDateString("it-IT",{weekday:"short",day:"numeric",month:"short",year:"numeric"}) +
+  (d.getHours() ? " ore " + d.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}) : "") : "data non indicata";
+const nomeCat = c => CAT[c] || (c ? c.replace(/^IMMOBILE_/,"").replace(/_/g," ").toLowerCase().replace(/^./,x=>x.toUpperCase()) : "Non indicata");
+const titolo = s => (s||"").toLowerCase().replace(/(^|[\s'’-])\p{L}/gu, m => m.toUpperCase())
+  .replace(/(?!^)\b(Nell|Ne|Di|In|Sul|D)(?=['’\s])/g, w => w.toLowerCase());
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function filtra(){
+  const q = $("cerca").value.trim().toLowerCase(), com = $("comune").value, cat = $("categoria").value;
+  const max = parseFloat($("prezzoMax").value), liberi = $("soloLiberi").checked;
+  const oggi = new Date(); oggi.setHours(0,0,0,0);
+  let r = dati.filter(x => {
+    if(vista === "pref" && !pref.has(x.id)) return false;
+    if(vista !== "pref" && x._d && x._d < oggi) return false;
+    if(com && x._comune !== com) return false;
+    if(cat && x.categoria !== cat) return false;
+    if(!isNaN(max) && x.prezzo != null && x.prezzo > max) return false;
+    if(liberi && !(x.disponibilita||[]).includes("LIBER")) return false;
+    if(q && !x._testo.includes(q)) return false;
+    return true;
+  });
+  const o = $("ordina").value;
+  r.sort((a,b) => o === "data" ? (a._d||9e15) - (b._d||9e15) :
+                 o === "prezzo" ? (a.prezzo??9e15) - (b.prezzo??9e15) : (b.prezzo??-1) - (a.prezzo??-1));
+  return r;
+}
+
+function scheda(x){
+  const disp = (x.disponibilita||[]).filter(c => DISP[c]).map(c => `<span class="tag ${DISP[c][1]}">${DISP[c][0]}</span>`).join("");
+  const proc = [x.procedura && "R.G. " + x.procedura + (x.anno ? "/" + x.anno : ""), x.lottoN && "lotto " + x.lottoN].filter(Boolean).join(" · ");
+  const maps = x.lat && x.lon ? `https://www.google.com/maps?q=${x.lat},${x.lon}` :
+    `https://www.google.com/maps/search/${encodeURIComponent([x.via, x.comune, "RE"].filter(Boolean).join(", "))}`;
+  return `<div class="card">
+    <div class="riga1"><div><div class="comune">${esc(titolo(x.comune) || "Comune non indicato")}</div>
+      ${x.via ? `<div class="via">${esc(x.via)}</div>` : ""}</div>
+      <button class="stella ${pref.has(x.id) ? "on" : ""}" data-id="${esc(x.id)}" aria-label="Preferito">★</button></div>
+    <div class="desc">${esc(x.desc || "Nessuna descrizione")}</div>
+    <div class="prezzi"><div>Prezzo base<b>${euro(x.prezzo)}</b></div><div>Offerta minima<b>${euro(x.offertaMin)}</b></div></div>
+    <div class="meta"><span class="tag data">${fmtData(x._d)}</span><span class="tag">${esc(nomeCat(x.categoria))}</span>${disp}
+      <span class="tag">${esc(x.tribunale || "Tribunale n.d.")}${proc ? " · " + esc(proc) : ""}</span></div>
+    <div class="azioni"><a href="${esc(x.url)}" target="_blank" rel="noopener">Apri sul PVP ↗</a>
+      <a href="${esc(maps)}" target="_blank" rel="noopener">Mappa ↗</a></div>
+  </div>`;
+}
+
+function mostra(){
+  const r = filtra();
+  $("conta").textContent = r.length + (r.length === 1 ? " immobile" : " immobili") +
+    (vista === "pref" ? " nei preferiti" : " in vendita");
+  if(vista === "mappa"){ disegnaMappa(r); return; }
+  $("lista").innerHTML = r.length ? r.map(scheda).join("") :
+    `<div class="vuoto">${vista === "pref" ? "Nessun preferito: tocca ★ su un annuncio." : "Nessun immobile con questi filtri."}</div>`;
+}
+
+function disegnaMappa(r){
+  if(!mappa){
+    mappa = L.map("mappa").setView([44.62, 10.6], 9);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(mappa);
+  }
+  if(strato) strato.remove();
+  strato = L.layerGroup().addTo(mappa);
+  let senza = 0;
+  r.forEach(x => {
+    if(!(x.lat && x.lon)){ senza++; return; }
+    L.circleMarker([x.lat, x.lon],{radius:7,weight:2,color:"#fff",fillColor:"#1f3a5f",fillOpacity:.9})
+      .bindPopup(`<b>${esc(titolo(x.comune))}</b><br>${esc((x.desc||"").slice(0,120))}…<br>
+        <b>${euro(x.prezzo)}</b> · ${fmtData(x._d)}<br><a href="${esc(x.url)}" target="_blank" rel="noopener">Apri sul PVP ↗</a>`)
+      .addTo(strato);
+  });
+  if(senza) $("conta").textContent += ` (${senza} senza coordinate, visibili solo in lista)`;
+  setTimeout(() => mappa.invalidateSize(), 50);
+}
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  vista = b.dataset.vista;
+  $("lista").classList.toggle("nascosto", vista === "mappa");
+  $("boxMappa").classList.toggle("nascosto", vista !== "mappa");
+  mostra();
+});
+["cerca","comune","categoria","prezzoMax","ordina","soloLiberi"].forEach(id => $(id).addEventListener("input", () => {
+  scrivi("aste-filtri", {comune:$("comune").value, categoria:$("categoria").value, prezzoMax:$("prezzoMax").value,
+    ordina:$("ordina").value, soloLiberi:$("soloLiberi").checked});
+  mostra();
+}));
+$("lista").addEventListener("click", e => {
+  const s = e.target.closest(".stella");
+  if(s){ const id = isNaN(s.dataset.id) ? s.dataset.id : Number(s.dataset.id);
+    pref.has(id) ? pref.delete(id) : pref.add(id); scrivi("aste-pref", [...pref]);
+    s.classList.toggle("on"); if(vista === "pref") mostra(); return; }
+  const d = e.target.closest(".desc"); if(d) d.classList.toggle("aperta");
+});
+
+fetch("aste.json?v=" + Date.now()).then(r => { if(!r.ok) throw 0; return r.json(); }).then(j => {
+  dati = (j.lotti || []).map(x => ({...x, _d: data(x.dataVendita), _comune: titolo(x.comune),
+    _testo: [x.desc, x.comune, x.via, x.tribunale, x.procedura].join(" ").toLowerCase()}));
+  const agg = new Date(j.aggiornato);
+  $("agg").textContent = "Dati del Portale delle Vendite Pubbliche · aggiornati il " +
+    agg.toLocaleDateString("it-IT") + " alle " + agg.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
+  const comuni = [...new Set(dati.map(x => x._comune).filter(Boolean))].sort((a,b) => a.localeCompare(b,"it"));
+  $("comune").innerHTML += comuni.map(c => `<option>${esc(c)}</option>`).join("");
+  const cats = [...new Set(dati.map(x => x.categoria).filter(Boolean))].sort();
+  $("categoria").innerHTML = `<option value="">Tutte le tipologie</option>` + cats.map(c => `<option value="${esc(c)}">${esc(nomeCat(c))}</option>`).join("");
+  const f = leggi("aste-filtri", {categoria: cats.includes("IMMOBILE_RESIDENZIALE") ? "IMMOBILE_RESIDENZIALE" : ""});
+  if(f.comune && comuni.includes(f.comune)) $("comune").value = f.comune;
+  if(f.categoria != null && (f.categoria === "" || cats.includes(f.categoria))) $("categoria").value = f.categoria;
+  if(f.prezzoMax) $("prezzoMax").value = f.prezzoMax;
+  if(f.ordina) $("ordina").value = f.ordina;
+  $("soloLiberi").checked = !!f.soloLiberi;
+  mostra();
+}).catch(() => {
+  $("agg").textContent = "Dati non ancora disponibili";
+  $("lista").innerHTML = `<div class="vuoto">Il file aste.json non c'è ancora.<br>Su GitHub apri <b>Actions → Aggiorna aste → Run workflow</b> per scaricare le aste.</div>`;
+});
+
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
