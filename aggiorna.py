@@ -5,6 +5,7 @@ qualunque sia il tribunale. Scrive aste.json nella cartella principale.
 Gira su GitHub Actions (vedi .github/workflows/aggiorna.yml). Solo libreria standard.
 """
 import json
+import os
 import re
 import sys
 import time
@@ -18,6 +19,7 @@ PVP = "https://pvp.giustizia.it"
 API = f"{PVP}/ric-496b258c-986a1b71/ric-ms/ricerca/vendite"
 DETTAGLIO = f"{PVP}/ve-3f723b85-986a1b71/ve-ms/vendite/{{}}/restricted"
 FILES = "https://resource-pvp.giustizia.it"
+APP_URL = "https://pignedolidaniele-gif.github.io/aste-reggio/"
 PAGE_SIZE = 2000
 MAX_PAGES = 40
 OUT = Path(__file__).resolve().parent / "aste.json"
@@ -163,6 +165,31 @@ def geocodifica(lotti):
     GEOCACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
 
 
+def notifica(nuovi):
+    """Notifica sul telefono tramite ntfy (app gratuita) per gli immobili comparsi oggi.
+    Il canale è nel secret NTFY_TOPIC del repository; se manca non si invia nulla."""
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic or not nuovi:
+        return
+    def riga(x):
+        prezzo = f"{x['prezzo']:,.0f} €".replace(",", ".") if x.get("prezzo") else "prezzo n.d."
+        data = (x.get("dataVendita") or "")[:10]
+        if data:
+            data = "asta " + "/".join(reversed(data.split("-")))
+        return " · ".join(p for p in [(x.get("comune") or "").title(), prezzo, data] if p)
+    righe = [riga(x) for x in nuovi[:8]] + ([f"…e altri {len(nuovi) - 8}"] if len(nuovi) > 8 else [])
+    msg = {"topic": topic, "tags": ["house"], "message": "\n".join(righe),
+           "title": "1 nuovo immobile all'asta" if len(nuovi) == 1 else f"{len(nuovi)} nuovi immobili all'asta",
+           "click": APP_URL}
+    req = urllib.request.Request("https://ntfy.sh", data=json.dumps(msg).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=30).read()
+        print(f"Notifica inviata: {len(nuovi)} nuovi")
+    except Exception as e:
+        print(f"notifica non inviata: {e}", file=sys.stderr)
+
+
 def main():
     tenuti, letti, pagine = [], 0, 0
     for page in range(MAX_PAGES):
@@ -184,10 +211,26 @@ def main():
     for x in lotti:
         x["perizia"] = perizia(x["id"])
         time.sleep(1)
+    try:
+        prima = {x["id"] for x in json.loads(OUT.read_text(encoding="utf-8"))["lotti"]}
+    except Exception:
+        prima = None  # primo giro: niente notifica
+    nuovi = [x for x in lotti if prima is not None and x["id"] not in prima]
+    for x in nuovi:
+        x["nuovoDal"] = datetime.now(timezone.utc).date().isoformat()
+    if prima is not None:  # conserva la data di comparsa degli annunci già visti
+        try:
+            vecchi = {x["id"]: x.get("nuovoDal") for x in json.loads(OUT.read_text(encoding="utf-8"))["lotti"]}
+            for x in lotti:
+                if x["id"] in vecchi and vecchi[x["id"]]:
+                    x["nuovoDal"] = vecchi[x["id"]]
+        except Exception:
+            pass
     OUT.write_text(json.dumps({
         "aggiornato": datetime.now(timezone.utc).isoformat(timespec="minutes"),
         "letti": letti, "pagine": pagine, "lotti": lotti,
     }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    notifica(nuovi)
     print(f"Letti {letti} lotti in {pagine} pagine; in provincia di Reggio Emilia: {len(lotti)}")
 
 

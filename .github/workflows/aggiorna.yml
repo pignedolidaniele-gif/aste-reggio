@@ -18,6 +18,8 @@ jobs:
           python-version: "3.12"
       - name: Scarica le aste dal PVP
         run: python aggiorna.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       - name: Salva aste.json
         run: |
           git config user.name "aggiornamento-aste"

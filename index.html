@@ -41,6 +41,7 @@
   .tag{font-size:12px;padding:3px 8px;border-radius:20px;background:#efece6;color:#4a4a4f}
   .tag.libero{background:#e3f1e8;color:var(--verde)}
   .tag.occ{background:#f8e5e1;color:var(--rosso)}
+  .tag.nuovo{background:#c98a16;color:#fff;font-weight:600;font-size:11px;vertical-align:middle}
   .tag.data{background:#e6ecf4;color:var(--blu);font-weight:600}
   .azioni{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:14px}
   .azioni a{color:var(--blu);font-weight:600;text-decoration:none}
@@ -104,6 +105,7 @@ const fmtData = d => d ? d.toLocaleDateString("it-IT",{weekday:"short",day:"nume
 const nomeCat = c => CAT[c] || (c ? c.replace(/^IMMOBILE_/,"").replace(/_/g," ").toLowerCase().replace(/^./,x=>x.toUpperCase()) : "Non indicata");
 const titolo = s => (s||"").toLowerCase().replace(/(^|[\s'’-])\p{L}/gu, m => m.toUpperCase())
   .replace(/(?!^)\b(Nell|Ne|Di|In|Sul|D)(?=['’\s])/g, w => w.toLowerCase());
+const nuovo = x => x.nuovoDal && (Date.now() - new Date(x.nuovoDal)) < 3 * 864e5;
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 function filtra(){
@@ -132,7 +134,7 @@ function scheda(x){
   const maps = x.lat && x.lon ? `https://www.google.com/maps?q=${x.lat},${x.lon}` :
     `https://www.google.com/maps/search/${encodeURIComponent([x.via, x.comune, "RE"].filter(Boolean).join(", "))}`;
   return `<div class="card">
-    <div class="riga1"><div><div class="comune">${esc(titolo(x.comune) || "Comune non indicato")}</div>
+    <div class="riga1"><div><div class="comune">${esc(titolo(x.comune) || "Comune non indicato")}${nuovo(x) ? ' <span class="tag nuovo">Nuovo</span>' : ""}</div>
       ${x.via ? `<div class="via">${esc(x.via)}</div>` : ""}</div>
       <button class="stella ${pref.has(x.id) ? "on" : ""}" data-id="${esc(x.id)}" aria-label="Preferito">★</button></div>
     <div class="desc">${esc(x.desc || "Nessuna descrizione")}</div>
